@@ -1,0 +1,105 @@
+mport sys
+!{sys.executable} -m pip install streamlit folium streamlit-folium
+import streamlit as st
+import folium
+from streamlit_folium import folium_static
+from folium.plugins import MarkerCluster
+
+# 1. Configuración de la página
+st.set_page_config(layout="wide", page_title="NMS - Monitor de Red Fibra/Radio")
+st.title("🛰️ Sistema de Gestión de Red (GIS + Telemetría)")
+
+# 2. Simulación de Base de Datos de Dispositivos
+# En un entorno real, estos datos vendrían de una base de datos o vía SNMP
+devices = [
+    {
+        "nombre": "Caja NAP 01 - Centro",
+        "tipo": "Fibra",
+        "lat": 10.4806, "lon": -66.9036,
+        "status": "Online",
+        "potencia_pon": "-19.5 dBm",
+        "puertos_libres": "4/8",
+        "ip": "192.168.100.10",
+        "trafico": "450 Mbps",
+        "detalles": "Conectada a OLT Principal - Puerto 1"
+    },
+    {
+        "nombre": "Enlace Radio - Torre Norte",
+        "tipo": "Radio",
+        "lat": 10.4950, "lon": -66.8500,
+        "status": "Online",
+        "frecuencia": "5.8 GHz",
+        "señal": "-55 dBm",
+        "ip": "10.0.5.2",
+        "trafico": "85 Mbps",
+        "detalles": "Antena Ubiquiti Rocket Prism"
+    },
+    {
+        "nombre": "ONU - Cliente Residencia A",
+        "tipo": "Fibra",
+        "lat": 10.4750, "lon": -66.8900,
+        "status": "Offline",
+        "potencia_pon": "Loss of Signal",
+        "puertos_libres": "N/A",
+        "ip": "192.168.1.50",
+        "trafico": "0 Mbps",
+        "detalles": "NAP 01 -> Splitter 1 -> Puerto 3"
+    }
+]
+
+# 3. Sidebar para Resumen y Filtros
+st.sidebar.header("Panel de Control")
+opcion = st.sidebar.selectbox("Ver Dispositivos:", ["Todos", "Fibra", "Radio"])
+
+# 4. Creación del Mapa con Folium
+# Centramos el mapa en la ubicación de los equipos
+m = folium.Map(location=[10.4806, -66.9036], zoom_start=13, tiles="cartodbpositron")
+
+for d in devices:
+    if opcion == "Todos" or d["tipo"] == opcion:
+        # Color del marcador según el estatus
+        color = "green" if d["status"] == "Online" else "red"
+        icon_type = "cloud" if d["tipo"] == "Radio" else "info-sign"
+
+        # HTML del Pop-up (Lo que ves al hacer click)
+        html = f"""
+        <div style="font-family: Arial; width: 200px;">
+            <h4>{d['nombre']}</h4>
+            <hr>
+            <b>Status:</b> <span style="color:{color}">{d['status']}</span><br>
+            <b>IP:</b> {d['ip']}<br>
+            <b>Tráfico:</b> {d['trafico']}<br>
+            <b>Tipo:</b> {d['tipo']}<br>
+            {"<b>Frecuencia:</b> "+d['frecuencia'] if d['tipo']=='Radio' else "<b>Potencia PON:</b> "+d['potencia_pon']}<br>
+            <b>Detalles:</b> {d['detalles']}<br>
+            <br>
+            <a href="http://{d['ip']}" target="_blank">
+                <button style="width:100%; cursor:pointer">Acceder Remotamente</button>
+            </a>
+        </div>
+        """
+        iframe = folium.IFrame(html)
+        popup = folium.Popup(iframe, max_width=250)
+
+        # Tooltip (Lo que ves al pasar el puntero)
+        tooltip = f"{d['nombre']} | {d['potencia_pon'] if d['tipo']=='Fibra' else d['señal']}"
+
+        folium.Marker(
+            [d["lat"], d["lon"]],
+            popup=popup,
+            tooltip=tooltip,
+            icon=folium.Icon(color=color, icon=icon_type)
+        ).add_to(m)
+
+# Dibujar una línea que simula el camino de la fibra
+folium.PolyLine(
+    locations=[[10.4806, -66.9036], [10.4750, -66.8900]],
+    color="blue", weight=3, opacity=0.7, tooltip="Ruta Fibra Troncal"
+).add_to(m)
+
+# 5. Mostrar el mapa en Streamlit
+folium_static(m, width=1200, height=600)
+
+# 6. Tabla de datos inferior (Tipo Zabbix)
+st.subheader("Estado Detallado de Equipos")
+st.table(devices)
